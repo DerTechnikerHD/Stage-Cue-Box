@@ -1,0 +1,10 @@
+# Box unten hinter der Buehne, dunkler eingestellt gegen Streulicht
+substitutions:
+  name: cue-unten
+  ist_oben: "false"
+  gegen: "TECHNIK"
+  helligkeit: "0.35"
+
+packages:
+  hardware: !include gemeinsam.yaml
+  oberflaeche: !include oberflaeche.yaml

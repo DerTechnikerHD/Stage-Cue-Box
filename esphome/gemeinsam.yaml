@@ -1,0 +1,101 @@
+# Hardware beider Cue-Boxen: Elecrow CrowPanel 5 Zoll (DIS07050H, Platine V3.0).
+# Nicht direkt flashen, sondern oben.yaml oder unten.yaml.
+# Kein WLAN, kein Home Assistant: die Boxen reden nur ueber das Kabel.
+esphome:
+  name: ${name}
+  includes:
+    - cuebox.h
+  build_flags:
+    - "-DCUE_OBEN=${ist_oben}"
+
+esp32:
+  variant: esp32s3
+  flash_size: 4MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # Ruhiges Bild: Programm und Texte aus dem PSRAM statt aus dem langsameren Flash holen,
+      # breite Cache-Zeilen (Empfehlung Espressif gegen Zittern und Verrutschen)
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: y
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# Kein Log auf UART0: dessen Sendepin gehoert dem RS485-Modul.
+# (USB-JTAG geht nicht, die Pins 19/20 sind hier der I2C-Bus.)
+logger:
+  hardware_uart: UART0
+  baud_rate: 0
+
+# Senden an IO43 (Stecker UART0), Empfang an IO38 (Stecker GPIO_D).
+# Nicht IO44 zum Empfang nehmen: dort haengt schon der USB-Chip CH340.
+uart:
+  id: rs485
+  tx_pin: GPIO43
+  rx_pin: GPIO38
+  baud_rate: 19200
+
+i2c:
+  sda: GPIO19
+  scl: GPIO20
+  frequency: 400kHz
+
+# Baustein PCA9557 auf der V3.0-Platine, setzt den Touch-Controller zurueck
+pca9554:
+  - id: io_baustein
+    address: 0x18
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    display: anzeige
+    reset_pin: {pca9554: io_baustein, number: 0, mode: {output: true}}
+    interrupt_pin: {pca9554: io_baustein, number: 1, mode: {output: true}}
+
+display:
+  - platform: rpi_dpi_rgb
+    id: anzeige
+    update_interval: never
+    auto_clear_enabled: false
+    color_order: RGB
+    invert_colors: true
+    # 12 MHz ergaben nur 28 Bilder/s, das flackerte sichtbar. 16 MHz ergeben 37 Bilder/s.
+    pclk_frequency: 16MHz
+    pclk_inverted: true
+    hsync_front_porch: 8
+    hsync_pulse_width: 4
+    hsync_back_porch: 43
+    vsync_front_porch: 8
+    vsync_pulse_width: 4
+    vsync_back_porch: 12
+    dimensions: {width: 800, height: 480}
+    de_pin: GPIO40
+    hsync_pin: {number: GPIO39}
+    vsync_pin: GPIO41
+    pclk_pin: {number: GPIO0, ignore_strapping_warning: true}
+    data_pins:
+      red: [45, 48, 47, 21, 14]
+      green: [5, 6, 7, 15, 16, 4]
+      blue: [8, 3, 46, 9, 1]
+
+output:
+  - platform: ledc
+    id: hintergrund
+    pin: GPIO2
+    frequency: 1220Hz
+
+light:
+  - platform: monochromatic
+    id: beleuchtung
+    output: hintergrund
+    restore_mode: ALWAYS_ON
+    default_transition_length: 0s
+    on_turn_on:
+      - lambda: |-
+          if (id(beleuchtung).remote_values.get_brightness() != ${helligkeit}f)
+            id(beleuchtung).turn_on().set_brightness(${helligkeit}f).perform();

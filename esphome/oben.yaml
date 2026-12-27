@@ -1,0 +1,10 @@
+# Box oben bei der Technik
+substitutions:
+  name: cue-oben
+  ist_oben: "true"
+  gegen: "BÜHNE"
+  helligkeit: "0.7"
+
+packages:
+  hardware: !include gemeinsam.yaml
+  oberflaeche: !include oberflaeche.yaml

@@ -1,0 +1,142 @@
+# Bedienoberflaeche, fuer beide Boxen gleich. 800 x 480 Pixel, Querformat.
+font:
+  - file: "gfonts://Roboto@500"
+    id: f_klein
+    size: 24
+    bpp: 4
+    glyphs: &zeichen " !()-.,:?0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzäöüÄÖÜß"
+  - file: "gfonts://Roboto@700"
+    id: f_gross
+    size: 44
+    bpp: 4
+    glyphs: *zeichen
+
+lvgl:
+  displays: [anzeige]
+  touchscreens: [touch]
+  buffer_size: 25%
+  bg_color: 0x000000
+  default_font: f_klein
+  style_definitions:
+    - id: kachel
+      radius: 12
+      border_width: 0
+      shadow_width: 0
+      pad_all: 0
+      bg_color: 0x5A1212
+      text_color: 0xFFFFFF
+    - id: taste
+      radius: 10
+      border_width: 0
+      shadow_width: 0
+      pad_all: 4
+      bg_color: 0x26313C
+      text_color: 0xFFFFFF
+  pages:
+    - id: seite
+      scrollable: false
+      widgets:
+        # Anzeige der Gegenstelle
+        - obj:
+            id: k_gegen
+            styles: kachel
+            x: 8
+            y: 8
+            width: 388
+            height: 180
+            scrollable: false
+            widgets:
+              - label: {align: TOP_MID, y: 16, text: "${gegen}"}
+              - label: {id: t_gegen, align: CENTER, y: 16, text_font: f_gross, text: "..."}
+        # Eigener Taster
+        - button:
+            id: k_ich
+            styles: kachel
+            x: 404
+            y: 8
+            width: 388
+            height: 180
+            on_click:
+              - lambda: cuebox::box().bereit_umschalten();
+            widgets:
+              - label: {align: TOP_MID, y: 16, text: "ICH (antippen)"}
+              - label: {id: t_ich, align: CENTER, y: 16, text_font: f_gross, text: "..."}
+        # Meldung der Gegenstelle
+        - obj:
+            id: k_meldung
+            styles: kachel
+            bg_color: 0x101820
+            x: 8
+            y: 196
+            width: 784
+            height: 84
+            scrollable: false
+            widgets:
+              - label: {id: t_meldung, align: CENTER, text_font: f_gross, text: ""}
+        # Eigene Meldungen
+        - button: {id: m1, styles: taste, x: 8, y: 288, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(1);"}], widgets: [{label: {id: l1, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button: {id: m2, styles: taste, x: 206, y: 288, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(2);"}], widgets: [{label: {id: l2, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button: {id: m3, styles: taste, x: 404, y: 288, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(3);"}], widgets: [{label: {id: l3, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button: {id: m4, styles: taste, x: 8, y: 384, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(4);"}], widgets: [{label: {id: l4, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button: {id: m5, styles: taste, x: 206, y: 384, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(5);"}], widgets: [{label: {id: l5, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button: {id: m6, styles: taste, x: 404, y: 384, width: 190, height: 88, on_click: [{lambda: "cuebox::box().melden(6);"}], widgets: [{label: {id: l6, align: CENTER, width: 180, long_mode: WRAP, text_align: CENTER, text: ""}}]}
+        - button:
+            id: k_ruf
+            styles: taste
+            bg_color: 0x7A5200
+            x: 602
+            y: 288
+            width: 190
+            height: 184
+            on_click:
+              - lambda: cuebox::box().rufen();
+            widgets:
+              - label: {align: CENTER, text_font: f_gross, text: "RUF"}
+        # Ruf der Gegenstelle: roter Rahmen aus vier Balken, damit nur die Raender neu gezeichnet werden
+        - obj: {id: r1, x: 0, y: 0, width: 800, height: 16, radius: 0, border_width: 0, bg_color: 0xFF0000, hidden: true, clickable: false, scrollable: false}
+        - obj: {id: r2, x: 0, y: 464, width: 800, height: 16, radius: 0, border_width: 0, bg_color: 0xFF0000, hidden: true, clickable: false, scrollable: false}
+        - obj: {id: r3, x: 0, y: 16, width: 16, height: 448, radius: 0, border_width: 0, bg_color: 0xFF0000, hidden: true, clickable: false, scrollable: false}
+        - obj: {id: r4, x: 784, y: 16, width: 16, height: 448, radius: 0, border_width: 0, bg_color: 0xFF0000, hidden: true, clickable: false, scrollable: false}
+
+interval:
+  # Kabel: lesen und antworten
+  - interval: 10ms
+    then:
+      - lambda: |-
+          const uint32_t t = millis();
+          uint8_t c;
+          while (id(rs485).available() && id(rs485).read_byte(&c)) cuebox::box().zeichen((char) c, t);
+          const std::string s = cuebox::box().senden(t);
+          if (!s.empty()) id(rs485).write_str(s.c_str());
+  # Anzeige, zeichnet nur bei Aenderung neu
+  - interval: 50ms
+    then:
+      - lambda: |-
+          const uint32_t t = millis();
+          const uint32_t GRUEN = 0x0E8A3C, ROT = 0x5A1212, GRAU = 0x303030, GELB = 0xA87000, DUNKEL = 0x101820, TASTE = 0x26313C;
+          auto farbe = [](lv_obj_t *o, uint32_t f) {
+            if (!lv_color_eq(lv_obj_get_style_bg_color(o, LV_PART_MAIN), lv_color_hex(f)))
+              lv_obj_set_style_bg_color(o, lv_color_hex(f), LV_PART_MAIN);
+          };
+          auto text = [](lv_obj_t *l, const char *s) {
+            if (strcmp(lv_label_get_text(l), s) != 0) lv_label_set_text(l, s);
+          };
+          auto &b = cuebox::box();
+          const bool da = b.verbunden(t), ruf = da && b.ruf_aktiv(t), an = b.blink(t);
+          text(id(t_gegen), !da ? "KEINE LEITUNG" : b.gegen_bereit(t) ? "BEREIT" : "NICHT BEREIT");
+          farbe(id(k_gegen), !da ? GRAU : b.gegen_bereit(t) ? GRUEN : ROT);
+          text(id(t_ich), b.bereit() ? "BEREIT" : "NICHT BEREIT");
+          farbe(id(k_ich), !da ? GRAU : b.bereit() ? GRUEN : ROT);
+          text(id(t_meldung), b.gegen_meldung(t));
+          farbe(id(k_meldung), b.meldung_neu(t) && an ? GELB : DUNKEL);
+          for (lv_obj_t *r : {id(r1), id(r2), id(r3), id(r4)})
+            if (lv_obj_has_flag(r, LV_OBJ_FLAG_HIDDEN) == (ruf && an)) {
+              if (ruf && an) lv_obj_remove_flag(r, LV_OBJ_FLAG_HIDDEN);
+              else lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN);
+            }
+          lv_obj_t *const tasten[] = {id(m1), id(m2), id(m3), id(m4), id(m5), id(m6)};
+          lv_obj_t *const namen[] = {id(l1), id(l2), id(l3), id(l4), id(l5), id(l6)};
+          for (int i = 0; i < 6; i++) {
+            text(namen[i], b.text(i + 1));
+            farbe(tasten[i], b.meldung() == i + 1 ? 0x1F6FB2 : TASTE);
+          }
