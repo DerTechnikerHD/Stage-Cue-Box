@@ -1,12 +1,14 @@
 """Animation fuer die Startseite: beide Boxen, Kabel und eine typische Verstaendigung.
-Aufruf: python animation.py <Modellordner> <Schriftordner> <Ziel.gif> [Sekunde fuer ein Standbild]
+Aufruf: python animation.py <Modellordner> <Schriftordner> <Ziel.gif> [Sekunde fuer ein Standbild | hoch]
+"hoch" = Standbild 1080 x 1920, Technik oben, Buehne unten.
 Texte und Farben entsprechen esphome/cuebox.h und esphome/oberflaeche.yaml. Das Licht im Kabel ist zur
 Anschauung verlangsamt, in echt dauert es hoechstens etwa 0,1 s."""
 import sys, pathlib, subprocess
 import numpy as np, pyvista as pv
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 MOD, FONT, ZIEL = map(pathlib.Path, sys.argv[1:4])
-B, H, FPS = 1200, 620, 12.5
+HOCH = sys.argv[4:] == ["hoch"]
+B, H, FPS = (1080, 1920, 1) if HOCH else (1200, 620, 12.5)
 f = lambda g, s: ImageFont.truetype(str(next(FONT.glob(f"Roboto@{g}*.ttf"))), s)
 F24, F44 = f(500, 24), f(700, 44)
 OBEN = ["Noch 5 Minuten", "Noch 1 Minute", "Vorhang AUF", "Vorhang ZU", "Bitte warten", "Alles klar"]
@@ -64,7 +66,7 @@ pl = pv.Plotter(off_screen=True, window_size=(B * 2, H * 2), lighting="none"); p
 pl.enable_anti_aliasing("msaa", multi_samples=8)
 def lage(x, y, grad):
     a = np.radians(grad); M = np.eye(4); M[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]; M[:2, 3] = x, y; return M
-LAGE = {"O": lage(-108, 0, 13), "U": lage(108, 0, -13)}
+LAGE = {"O": lage(-6, 225, 7), "U": lage(-6, 0, -7)} if HOCH else {"O": lage(-108, 0, 13), "U": lage(108, 0, -13)}
 punkt = lambda w, p: (LAGE[w] @ np.array([*p, 1.]))[:3]
 tex, akt = {}, {}
 for w, M in LAGE.items():
@@ -81,6 +83,7 @@ def stecker(w):
         pl.add_mesh(pv.Cylinder(center=punkt(w, (-DX, a + l / 2, DZ)), direction=LAGE[w][:3, 1], radius=r, height=l, resolution=48), color=c, smooth_shading=True, split_sharp_edges=True, specular=.5, ambient=.2)
 stecker("O"); stecker("U")
 K = [punkt("O", (-DX, SR + 46, DZ)), punkt("O", (-DX + 8, SR + 72, 8)), (-58, 160, 3), (-27, 104, 3), (-24, 44, 3), (-13, 4, 3), (13, 4, 3), (24, 44, 3), (22, 104, 3), (42, 158, 3), punkt("U", (-DX - 4, SR + 72, 8)), punkt("U", (-DX, SR + 46, DZ))]
+if HOCH: K[2:-2] = [(40, 372, 3), (80, 338, 3), (90, 280, 3), (84, 215, 3), (56, 186, 3), (18, 180, 3)]
 bahn = pv.Spline(np.array(K, float), 500); P = bahn.points.copy()
 rohr = bahn.tube(radius=2.9, n_sides=20); nah = np.array([np.argmin(((P - p) ** 2).sum(1)) for p in rohr.points]) / 499
 rohr["rgb"] = np.zeros((rohr.n_points, 3), "uint8")
@@ -95,6 +98,7 @@ q = pv.PolyData(np.array([[-1500, -1440, -.1], [1500, -1440, -.1], [1500, 1560, 
 q.active_texture_coordinates = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], float); pl.add_mesh(q, texture=bt, lighting=False)
 for p, i in (((-250, -420, 520), .75), ((380, -300, 260), .35), ((0, 500, 420), .45)): pl.add_light(pv.Light(position=p, focal_point=(0, 30, 30), intensity=i, light_type="scene light"))
 pl.camera.position, pl.camera.focal_point, pl.camera.up = (0, -640, 400), (0, 34, 40), (0, 0, 1); pl.camera.view_angle = 17.0
+if HOCH: pl.camera.position, pl.camera.focal_point, pl.camera.view_angle = (0, -900, 800), (0, 142, 33), 17.6
 pl.show(auto_close=False)
 
 def aufs_bild(p):   # Welt -> Pixel und Tiefe
@@ -110,7 +114,18 @@ def tiefe():
 GX, GY = np.meshgrid(np.arange(B), np.arange(H)); LICHT = np.array([90, 220, 255.])
 FT, FU, FL, FC = f(700, 46), f(500, 21), f(700, 22), f(700, 32)
 
-def bild(t):
+def hochbild():
+    global zustand, TIEFE
+    s, _, _ = zustand(10.4); zustand = lambda t: (s, [("O", .5)], "")
+    o = bild(10.4, False); d = ImageDraw.Draw(o)
+    d.text((B / 2, 225), "Stage Cue-Box", "white", f(700, 104), "mm")
+    d.text((B / 2, 316), "Verständigung zwischen Technik und Bühne", "#9fb0c3", f(500, 40), "mm")
+    for w, n in (("O", "TECHNIK"), ("U", "BÜHNE")):
+        x, y, _ = aufs_bild(punkt(w, (0, -14, 0))); d.text((x - 165, y + 30), n, "#e8a033", f(700, 42), "mm")
+    d.text((B / 2, 1712), "Zwei Boxen, ein Kabel, kein WLAN", "white", f(700, 52), "mm")
+    return o
+
+def bild(t, schrift=True):
     global TIEFE
     s, puls, titel = zustand(t)
     for w in "OU":
@@ -126,13 +141,15 @@ def bild(t):
         if frei:
             g = np.exp(-((GX - x) ** 2 + (GY - y) ** 2) / 420.) * .85; a = a * (1 - g[..., None]) + LICHT * g[..., None]
     o = Image.fromarray(a.clip(0, 255).astype("uint8")); d = ImageDraw.Draw(o)
+    if not schrift: return o
     d.text((44, 30), "Stage Cue-Box", "white", FT); d.text((46, 88), "Verständigung zwischen Technik und Bühne", "#9fb0c3", FU)
     for w, n in (("O", "TECHNIK"), ("U", "BÜHNE")):
         x, y, _ = aufs_bild(punkt(w, (0, -14, 0))); d.text((x, y + 22), n, "#e8a033", FL, "mm")
     d.text((B / 2, H - 38), titel, "white", FC, "mm")
     return o
 
-if len(sys.argv) > 4:
+if HOCH: bild(0); hochbild().save(ZIEL)
+elif len(sys.argv) > 4:
     bild(0); bild(float(sys.argv[4])).save(ZIEL)
 else:
     import imageio_ffmpeg
