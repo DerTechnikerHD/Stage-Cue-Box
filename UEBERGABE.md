@@ -149,6 +149,7 @@ Wichtig beim Aufbau:
 - `gehaeuse/`: PDF, 4 STL, STEP, Modell-Quelltext
 - `esphome/`: Quelltext, Test, fertige Firmware für beide Boxen
 - `quelle_pdf/`: Skripte für Zeichnung und PDF
+- `bilder/`: Animation und Vorschaubilder für die Startseite. In `quelle/` zuerst `modelle.py`, dann `animation.py` und `druckteile.py` (Python mit cadquery, pyvista, pillow, imageio-ffmpeg; Schrift Roboto aus `esphome/.esphome/font`)
 - `elecrow/`: 3D-Modell, Maßzeichnung und Schaltplan des Displays vom Hersteller
 
 Die älteren Gehäuse (V1 bis V3) fehlen absichtlich, sie sind überholt.
